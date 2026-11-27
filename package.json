@@ -1,0 +1,12 @@
+{
+  "name": "invokermacroapp-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Сайт Invoker Macro Pro + каталог комбо (Netlify Functions + Blobs)",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}
