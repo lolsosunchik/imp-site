@@ -1,12 +1,22 @@
+// ═══════════════════════════════════════════════════════════
+// IMP — страница «Комбо»: каталог, поиск, импорт в программу.
+//   1) пробуем API   /api/combos      (Netlify Functions + Blobs)
+//   2) если API нет — статический /combos-data.json
+// ═══════════════════════════════════════════════════════════
 (function () {
   'use strict';
 
   var API = '/api/combos';
   var STATIC = '/combos-data.json';
+  // Каталог живёт в GitHub Issues (сайт статический, бэкенда нет).
+  // Метку не фильтруем: каталог = issue, в теле которого есть код IMP….
+  var GH_ISSUES = 'https://api.github.com/repos/lolsosunchik/imp-site/issues' +
+    '?state=all&per_page=100&sort=created&direction=desc';
   var root = document.documentElement;
   var lang = root.lang === 'en' ? 'en' : 'ru';
   var usedStatic = false;
 
+  // Порядок ЗАШИТ в коды IMP2-… — не менять!
   var SPELLS = {
     cold_snap: 'Cold Snap',
     ghost_walk: 'Ghost Walk',
@@ -29,7 +39,7 @@
       noResults: 'Ничего не найдено по запросу «{q}».',
       importBtn: 'Импорт',
       copyBtn: 'Скопировать код',
-      imported: 'Комбо импортировано!',
+      imported: 'Комбо импортировано в IMP!',
       copied: 'Код скопирован — вставь его в IMP → «Комбо» → «Импорт по коду».',
       steps: 'шагов',
       staticNote: 'Онлайн-каталог недоступен — показаны встроенные комбо.',
@@ -42,7 +52,7 @@
       noResults: 'No results for "{q}".',
       importBtn: 'Import',
       copyBtn: 'Copy code',
-      imported: 'Combo imported!',
+      imported: 'Combo imported into IMP!',
       copied: 'Code copied — paste it into IMP → Combos → Import by code.',
       steps: 'steps',
       staticNote: 'Online catalog unavailable — showing built-in combos.',
@@ -51,8 +61,7 @@
   };
 
   function t(key) {
-    var pack = T[lang] || T.ru;
-    return pack[key] || '';
+    return (T[lang] || T.ru)[key] || '';
   }
 
   function esc(value) {
@@ -60,9 +69,23 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
+  // «1 шаг / 3 шага / 5 шагов»
+  function stepsLabel(n) {
+    n = Number(n) || 0;
+    if (lang === 'en') return n + ' ' + t('steps');
+    var mod10 = n % 10;
+    var mod100 = n % 100;
+    var word = 'шагов';
+    if (mod10 === 1 && mod100 !== 11) word = 'шаг';
+    else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) word = 'шага';
+    return n + ' ' + word;
+  }
+
+  // Шаг может быть [idx, delay, cast, auto], [aid, delay, cast, auto] или объектом.
   function spellName(step) {
     var aid = '';
     if (Array.isArray(step)) aid = step[0];
@@ -88,9 +111,14 @@
 
   function copy(text, message) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { toast(message, 4000); });
+      navigator.clipboard.writeText(text).then(function () { toast(message, 4000); },
+        function () { legacyCopy(text, message); });
       return;
     }
+    legacyCopy(text, message);
+  }
+
+  function legacyCopy(text, message) {
     var area = document.createElement('textarea');
     area.value = text;
     area.style.position = 'fixed';
@@ -111,30 +139,98 @@
     });
   }
 
-  function loadCatalog(q) {
-    var url = API + '?limit=100&offset=0';
-    if (q) url += '&q=' + encodeURIComponent(q);
-    return fetch(url, { cache: 'no-store' })
+  function isCode(line) {
+    line = String(line || '').trim().replace(/`/g, '');
+    return /^IMP[12]/i.test(line) && line.length > 20;
+  }
+
+  // GitHub issue -> элемент каталога
+  function issueToItem(issue) {
+    if (!issue || issue.pull_request) return null;
+    var body = String(issue.body || '');
+    var code = '';
+    var rest = [];
+    body.split('\n').forEach(function (raw) {
+      if (!code && isCode(raw)) { code = raw.trim().replace(/`/g, ''); return; }
+      rest.push(raw);
+    });
+    if (!code) return null;
+    return {
+      id: 'gh_' + issue.number,
+      name: String(issue.title || '').slice(0, 64),
+      description: rest.join(' ').replace(/\s+/g, ' ').trim().slice(0, 280),
+      author: (issue.user && issue.user.login) || 'anon',
+      code: code,
+      created_at: issue.created_at || ''
+    };
+  }
+
+  function loadStatic(q) {
+    return fetch(STATIC, { cache: 'no-store' })
       .then(function (resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
       })
-      .then(function (data) {
-        if (!data || !data.ok) throw new Error((data && data.error) || 'api');
-        usedStatic = false;
-        return data.items || [];
+      .then(function (items) {
+        usedStatic = true;
+        return filterStatic(Array.isArray(items) ? items : [], q);
+      });
+  }
+
+  // GitHub API без токена даёт 60 запросов в час на IP,
+  // поэтому кэшируем каталог в localStorage.
+  var CACHE_KEY = 'imp-combos-cache';
+  var CACHE_TTL = 10 * 60 * 1000;
+
+  function readCache() {
+    try {
+      var raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      var box = JSON.parse(raw);
+      if (!box || !Array.isArray(box.items)) return null;
+      if (Date.now() - (box.at || 0) > CACHE_TTL) return null;
+      return box.items;
+    } catch (e) { return null; }
+  }
+
+  function writeCache(items) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), items: items }));
+    } catch (e) {}
+  }
+
+  function loadCatalog(q) {
+    var cached = readCache();
+    if (cached) return Promise.resolve(filterStatic(cached, q));
+
+    return fetch(GH_ISSUES, { cache: 'no-store' })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+      })
+      .then(function (issues) {
+        if (!Array.isArray(issues)) throw new Error('bad payload');
+        var items = issues.map(issueToItem).filter(Boolean);
+        items.sort(function (a, b) {
+          return String(b.created_at).localeCompare(String(a.created_at));
+        });
+        // Встроенные комбо сайта показываем вместе с опубликованными.
+        return loadStatic('').then(function (presets) {
+          usedStatic = false;
+          var seen = {};
+          items.forEach(function (it) { seen[it.code] = 1; });
+          presets = (presets || []).filter(function (it) { return !seen[it.code]; });
+          var all = items.concat(presets);
+          writeCache(all);
+          return filterStatic(all, q);
+        }, function () {
+          usedStatic = false;
+          writeCache(items);
+          return filterStatic(items, q);
+        });
       })
       .catch(function () {
-        return fetch(STATIC, { cache: 'no-store' })
-          .then(function (resp) {
-            if (!resp.ok) throw new Error('HTTP ' + resp.status);
-            return resp.json();
-          })
-          .then(function (items) {
-            usedStatic = true;
-            return filterStatic(Array.isArray(items) ? items : [], q);
-          })
-          .catch(function () { return null; });
+        return loadStatic(q).catch(function () { return null; });
       });
   }
 
@@ -155,7 +251,7 @@
     list.innerHTML = items.map(function (item, index) {
       var chain = (item.steps || []).map(function (step) {
         return '<span class="chip">' + esc(spellName(step)) + '</span>';
-      }).join(' <span class="sep">→</span> ');
+      }).join('<span class="sep">→</span>');
 
       var date = item.created_at
         ? new Date(item.created_at).toLocaleDateString(lang === 'en' ? 'en-GB' : 'ru-RU')
@@ -167,13 +263,17 @@
           '<h3 class="combo-card__name">' + esc(item.name || '—') + '</h3>' +
           '<span class="combo-card__author">' + esc(item.author || 'anon') + '</span>' +
         '</div>' +
-        (item.description ? '<p class="combo-card__desc">' + esc(item.description) + '</p>' : '') +
+        (item.description
+          ? '<p class="combo-card__desc">' + esc(item.description) + '</p>' : '') +
         (chain ? '<div class="combo-chain">' + chain + '</div>' : '') +
         '<div class="combo-card__foot">' +
-          '<span class="combo-card__date">' + esc(date) + ' · ' + count + ' ' + esc(t('steps')) + '</span>' +
+          '<span class="combo-card__date">' + esc(date) + ' · ' +
+            esc(stepsLabel(count)) + '</span>' +
           '<div class="combo-card__actions">' +
-            '<button class="btn btn-ghost" type="button" data-action="copy" data-index="' + index + '">' + esc(t('copyBtn')) + '</button>' +
-            '<button class="btn btn-main" type="button" data-action="import" data-index="' + index + '">' + esc(t('importBtn')) + '</button>' +
+            '<button class="btn btn-ghost" data-action="copy" data-index="' + index + '">' +
+              esc(t('copyBtn')) + '</button>' +
+            '<button class="btn btn-main" data-action="import" data-index="' + index + '">' +
+              esc(t('importBtn')) + '</button>' +
           '</div>' +
         '</div>' +
       '</article>';
@@ -196,12 +296,10 @@
       if (!btn) return;
       var items = list._items || [];
       var item = items[Number(btn.getAttribute('data-index'))];
-      if (!item || !item.code) {
-        toast(t('error'), 3000);
-        return;
-      }
-      var action = btn.getAttribute('data-action');
-      if (action === 'import' && window.pywebview && window.pywebview.api) {
+      if (!item || !item.code) { toast(t('error'), 3000); return; }
+
+      if (btn.getAttribute('data-action') === 'import' &&
+          window.pywebview && window.pywebview.api && window.pywebview.api.import_combo) {
         window.pywebview.api.import_combo(item.code);
         toast(t('imported'), 2600);
         return;
@@ -212,6 +310,7 @@
 
   var search = document.getElementById('search');
   var refreshBtn = document.getElementById('refresh');
+
   if (search) {
     search.placeholder = t('placeholder');
     var timer = null;
@@ -221,8 +320,10 @@
       timer = setTimeout(function () { refresh(q); }, 280);
     });
   }
+
   if (refreshBtn) {
     refreshBtn.addEventListener('click', function () {
+      try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
       refresh(search ? search.value.trim() : '');
     });
   }
@@ -240,10 +341,12 @@
 
   document.querySelectorAll('[data-set-lang]').forEach(function (btn) {
     btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-lang') === lang));
-    btn.addEventListener('click', function () { setLang(btn.getAttribute('data-set-lang')); });
+    btn.addEventListener('click', function () {
+      setLang(btn.getAttribute('data-set-lang'));
+    });
   });
 
-  // На этой странице не подключён main.js — показываем блоки сразу.
+  // На этой странице main.js не подключён — показываем блоки сразу.
   document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
 
   refresh('');

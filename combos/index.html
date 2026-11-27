@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Комбо — Invoker Macro Pro (IMP)</title>
-  <meta name="description" content="Каталог комбо для IMP: готовые связки заклинаний с задержками, названием и описанием. Код IMP2-… импортируется в программу одним кликом.">
+  <meta name="description" content="Каталог комбо для IMP: готовые связки заклинаний с задержками и клавишами, импорт в программу в один клик. Поделиться своим — из вкладки «Комбо» в IMP.">
   <meta property="og:title" content="Комбо — Invoker Macro Pro (IMP)">
   <meta property="og:description" content="Каталог комбо и кодов IMP2-… для Invoker Macro Pro.">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#15130f">
-  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <script>
     (function () {
       var d = document.documentElement;
@@ -22,24 +22,23 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <!-- Выходим из папки combos на уровень выше к styles.css и combos.css -->
-  <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="combos.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/combos.css">
 </head>
 <body>
   <a class="skip" href="#main"><span lang="ru">К содержимому</span><span lang="en">Skip to content</span></a>
 
   <header class="top">
-    <a class="brand" href="../" aria-label="IMP">
+    <a class="brand" href="/" aria-label="IMP">
       <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="18" r="9" class="o-q"/><circle cx="18" cy="42" r="9" class="o-w"/><circle cx="46" cy="42" r="9" class="o-e"/></svg>
       <span>IMP</span>
     </a>
     <nav class="nav" aria-label="Main">
-      <a href="../#about"><span lang="ru">Автор</span><span lang="en">Author</span></a>
-      <a href="../#features"><span lang="ru">Возможности</span><span lang="en">Features</span></a>
-      <a href="../#timeline"><span lang="ru">Версии</span><span lang="en">Releases</span></a>
-      <a href="../#install"><span lang="ru">Установка</span><span lang="en">Install</span></a>
-      <a href="./" aria-current="page"><span lang="ru">Комбо</span><span lang="en">Combos</span></a>
+      <a href="/#about"><span lang="ru">Автор</span><span lang="en">Author</span></a>
+      <a href="/#features"><span lang="ru">Возможности</span><span lang="en">Features</span></a>
+      <a href="/#timeline"><span lang="ru">Версии</span><span lang="en">Releases</span></a>
+      <a href="/#install"><span lang="ru">Установка</span><span lang="en">Install</span></a>
+      <a href="/combos" aria-current="page"><span lang="ru">Комбо</span><span lang="en">Combos</span></a>
     </nav>
     <div class="lang-switch" role="group" aria-label="Language">
       <button type="button" data-set-lang="ru">RU</button>
@@ -72,7 +71,7 @@
         <h2><span lang="ru">Каталог комбо</span><span lang="en">Combo catalog</span></h2>
       </header>
       <div class="tools">
-        <input id="search" class="field" type="search" placeholder="Поиск по названию…" aria-label="Поиск">
+        <input id="search" class="field" type="search" placeholder="Поиск по названию, описанию или автору…" aria-label="Поиск">
         <button class="btn btn-ghost" id="refresh" type="button">↻ <span lang="ru">Обновить</span><span lang="en">Refresh</span></button>
       </div>
       <div id="catalog-list" class="combo-grid" aria-live="polite"></div>
@@ -97,8 +96,8 @@
           </li>
           <li>
             <h3><span lang="ru">Нажми «Опубликовать»</span><span lang="en">Hit Publish</span></h3>
-            <p lang="ru">Комбо появится здесь — а другим останется один клик «Импорт».</p>
-            <p lang="en">Your combo shows up here — others need one click to import it.</p>
+            <p lang="ru">Откроется форма на GitHub — проверь текст и нажми «Submit new issue». Комбо появится в каталоге через минуту.</p>
+            <p lang="en">A GitHub form opens — check it and hit “Submit new issue”. Your combo appears in the catalog within a minute.</p>
           </li>
         </ol>
         <aside class="side">
@@ -124,11 +123,11 @@
     <nav class="foot-links" aria-label="Links">
       <a href="https://github.com/lolsosunchik" target="_blank" rel="noopener">GitHub</a>
       <a href="https://discord.gg/64eUs972TS" target="_blank" rel="noopener">Discord</a>
-      <a href="../"><span lang="ru">Главная</span><span lang="en">Home</span></a>
+      <a href="/"><span lang="ru">Главная</span><span lang="en">Home</span></a>
     </nav>
     <p class="foot-copy mono">© 2026 GulitarNP</p>
   </footer>
 
-  <script src="combos.js" defer></script>
+  <script src="/combos.js" defer></script>
 </body>
 </html>
