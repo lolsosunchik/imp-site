@@ -7,7 +7,7 @@
   'use strict';
 
   var API = '/api/combos';
-  var STATIC = '/combos-data.json';
+  var STATIC = 'combos-data.json';
   // Каталог живёт в GitHub Issues (сайт статический, бэкенда нет).
   // Метку не фильтруем: каталог = issue, в теле которого есть код IMP….
   var GH_ISSUES = 'https://api.github.com/repos/lolsosunchik/imp-site/issues' +
