@@ -77,20 +77,39 @@
       const { data: prof } = await sb.from('profiles').select('role').eq('id', u.id).single();
       if (prof && prof.role === 'admin') $('admin-link').hidden = false;
 
+      // Исправленная отправка: сначала тикет -> потом сообщение
       $('new-ticket').onsubmit = async (e) => {
         e.preventDefault();
-        const { data: t, error } = await sb.from('tickets').insert({
-          subject: $('t-subject').value.trim(),
-          category: $('t-category').value,
-          user_id: u.id
-        }).select().single();
-        if (error) return alert('Ошибка: ' + error.message);
-        await sb.from('ticket_messages').insert({
-          ticket_id: t.id, author_id: u.id, body: $('t-body').value.trim()
-        });
-        $('t-subject').value = ''; $('t-body').value = '';
+
+        // Шаг 1: Создаём тикет
+        const { data: ticket, error: errTicket } = await sb
+          .from('tickets')
+          .insert({
+            subject: $('t-subject').value.trim(),
+            category: $('t-category').value,
+            user_id: u.id
+          })
+          .select()
+          .single();
+
+        if (errTicket) return alert('Ошибка создания тикета: ' + errTicket.message);
+
+        // Шаг 2: Отправляем первое сообщение
+        const { error: errMsg } = await sb
+          .from('ticket_messages')
+          .insert({
+            ticket_id: ticket.id,
+            author_id: u.id,
+            body: $('t-body').value.trim(),
+            is_admin: false
+          });
+
+        if (errMsg) return alert('Ошибка отправки сообщения: ' + errMsg.message);
+
+        $('t-subject').value = '';
+        $('t-body').value = '';
         loadTickets();
-        alert('Обращение отправлено! Ответ появится здесь.');
+        alert('Обращение отправлено!');
       };
 
       $('btn-logout').onclick = (e) => { e.preventDefault(); logout(); };
