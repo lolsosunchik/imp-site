@@ -1,132 +1,109 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Админ-панель — IMP</title>
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-  <style>
-    .ticket { border:1px solid rgba(128,128,128,.3); border-radius:12px; padding:12px 16px; margin:10px 0 }
-    .msg { background:rgba(128,128,128,.12); border-radius:8px; padding:8px 12px; margin:6px 0 }
-    .msg.admin { outline:1px solid rgba(64,160,255,.5) }
-    textarea, input, select { width:100%; padding:10px; border-radius:8px; margin:6px 0 }
-  </style>
-</head>
-<body>
-  <main class="section" style="max-width:820px;margin:0 auto">
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <h1>Админ-панель</h1>
-      <span id="user-info" class="mono"></span>
-    </div>
-    <p id="denied" hidden>Доступ только для администратора. <a href="index.html">На главную</a></p>
+<script defer>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; };
+  const STATUS = { open:'открыт', answered:'есть ответ', closed:'закрыт' };
 
-    <div id="panel" hidden>
-      <label>Показать:
-        <select id="filter">
-          <option value="">все</option>
-          <option value="open">открытые</option>
-          <option value="answered">с ответом</option>
-          <option value="closed">закрытые</option>
-        </select>
-      </label>
-      <div id="list"></div>
-    </div>
-    <p style="margin-top:20px"><a href="support.html">← Техподдержка</a></p>
-  </main>
+  async function load() {
+    const listEl = $('list');
+    listEl.innerHTML = '<p>Загрузка…</p>';
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase.js" defer></script>
-  <script defer>
-    const $ = (id) => document.getElementById(id);
-    const esc = (s) => { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; };
-    const STATUS = { open:'открыт', answered:'есть ответ', closed:'закрыт' };
+    let q = sb.from('tickets')
+              .select(`
+                id,
+                user_id,
+                subject,
+                category,
+                status,
+                created_at,
+                profiles!tickets_user_id_fkey(email)
+              `)
+              .order('created_at', { ascending: false });
 
-    async function load() {
-      let q = sb.from('tickets')
-                .select(`
-                  id,
-                  user_id,
-                  subject,
-                  category,
-                  status,
-                  created_at,
-                  profiles!tickets_user_id_fkey(email)
-                `)
-                .order('created_at', { ascending: false });
+    if ($('filter').value) q = q.eq('status', $('filter').value);
 
-      if ($('filter').value) q = q.eq('status', $('filter').value);
+    const { data: tickets, error } = await q;
+    if (error) {
+      listEl.innerHTML = '<p style="color:red;">Ошибка загрузки тикетов: ' + esc(error.message) + '</p>';
+      return;
+    }
+    if (!tickets || !tickets.length) {
+      listEl.innerHTML = '<p>Тикетов нет.</p>';
+      return;
+    }
 
-      const { data: tickets, error } = await q;
-      if (error) { 
-        $('list').innerHTML = '<p style="color:red;">Ошибка загрузки тикетов: ' + error.message + '</p>'; 
-        return; 
-      }
-      if (!tickets || !tickets.length) { 
-        $('list').innerHTML = '<p>Тикетов нет.</p>'; 
-        return; 
-      }
+    // Загружаем ВСЕ сообщения одним запросом и группируем
+    const ids = tickets.map(t => t.id);
+    const { data: allMsgs } = await sb
+      .from('ticket_messages')
+      .select('*')
+      .in('ticket_id', ids)
+      .order('created_at', { ascending: true });
 
-      $('list').innerHTML = tickets.map(t => `
+    const byTicket = {};
+    (allMsgs || []).forEach(m => {
+      (byTicket[m.ticket_id] ||= []).push(m);
+    });
+
+    listEl.innerHTML = tickets.map(t => {
+      const msgs = byTicket[t.id] || [];
+      return `
         <div class="ticket" data-id="${t.id}">
           <b>${esc(t.subject)}</b> <span class="status">[${STATUS[t.status] || t.status}]</span>
           от ${esc(t.profiles ? t.profiles.email : '?')}
           <div class="mono" style="font-size:.8em;opacity:.7">${new Date(t.created_at).toLocaleString()}</div>
-          ${(await getMessages(t.id)).map(m => `
+          ${msgs.map(m => `
             <div class="msg ${m.is_admin ? 'admin' : ''}">
               <b>${m.is_admin ? 'Админ' : 'Пользователь'}:</b> ${esc(m.body)}
             </div>`).join('')}
           <textarea rows="2" placeholder="Ответ поддержки…" data-reply="${t.id}"></textarea>
           <button class="btn btn-main" data-send="${t.id}">Ответить</button>
           <button class="btn btn-ghost" data-status="${t.id}" data-cur="${t.status}">Сменить статус</button>
-        </div>`).join('');
+        </div>`;
+    }).join('');
 
-      // Обработчики кнопок
-      $('list').querySelectorAll('[data-send]').forEach(btn => btn.onclick = async () => {
-        const id = btn.dataset.send;
-        const ta = $('list').querySelector(`[data-reply="${id}"]`);
-        if (!ta.value.trim()) return;
-        await sb.from('ticket_messages').insert({
-          ticket_id: id, author_id: (await currentUser()).id,
-          body: ta.value.trim(), is_admin: true
-        });
-        await sb.from('tickets').update({ status: 'answered' }).eq('id', id);
-        load();
-      });
-
-      $('list').querySelectorAll('[data-status]').forEach(btn => btn.onclick = async () => {
-        const id = btn.dataset.status;
-        const next = btn.dataset.cur === 'closed' ? 'open' : 'closed';
-        await sb.from('tickets').update({ status: next }).eq('id', id);
-        load();
-      });
-    }
-
-    // Отдельная функция для загрузки сообщений конкретного тикета
-    async function getMessages(ticketId) {
-      const { data } = await sb
-        .from('ticket_messages')
-        .select('*')
-        .eq('ticket_id', ticketId)
-        .order('created_at', { ascending: true });
-      return data || [];
-    }
-
-    window.addEventListener('DOMContentLoaded', async () => {
+    // Обработчики
+    listEl.querySelectorAll('[data-send]').forEach(btn => btn.onclick = async () => {
+      const id = btn.dataset.send;
+      const ta = listEl.querySelector(`[data-reply="${id}"]`);
+      if (!ta.value.trim()) return;
       const u = await currentUser();
-      if (!u) { $('denied').hidden = false; return; }
-      $('user-info').textContent = u.email;
-      
-      const { data: prof } = await sb.from('profiles').select('role').eq('id', u.id).single();
-      if (!prof || prof.role !== 'admin') { 
-        $('denied').hidden = false; 
-        return; 
-      }
-      
-      $('panel').hidden = false;
-      $('filter').onchange = load;
+      if (!u) return alert('Сессия истекла, войдите заново.');
+      await sb.from('ticket_messages').insert({
+        ticket_id: id, author_id: u.id,
+        body: ta.value.trim(), is_admin: true
+      });
+      await sb.from('tickets').update({ status: 'answered' }).eq('id', id);
       load();
     });
-  </script>
-</body>
-</html>
+
+    listEl.querySelectorAll('[data-status]').forEach(btn => btn.onclick = async () => {
+      const id = btn.dataset.status;
+      const next = btn.dataset.cur === 'closed' ? 'open' : 'closed';
+      await sb.from('tickets').update({ status: next }).eq('id', id);
+      load();
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    if (!window.sb) {
+      $('denied').hidden = false;
+      $('denied').textContent = 'Не удалось загрузить Supabase (проверьте сеть).';
+      return;
+    }
+    const u = await currentUser();
+    if (!u) { $('denied').hidden = false; return; }
+    $('user-info').textContent = u.email;
+
+    const { data: prof, error: profErr } = await sb
+      .from('profiles').select('role').eq('id', u.id).single();
+
+    if (profErr || !prof || prof.role !== 'admin') {
+      $('denied').hidden = false;
+      return;
+    }
+
+    $('panel').hidden = false;
+    $('filter').onchange = load;
+    load();
+  });
+</script>
