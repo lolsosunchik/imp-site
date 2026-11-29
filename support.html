@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Техподдержка — IMP</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .ticket { border:1px solid rgba(128,128,128,.3); border-radius:12px; padding:12px 16px; margin:10px 0 }
+    .status { font-size:.85em; opacity:.75 }
+    textarea, input, select { width:100%; padding:10px; border-radius:8px; margin:6px 0 }
+  </style>
+</head>
+<body>
+  <main class="section" style="max-width:720px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h1>Техподдержка</h1>
+      <span id="user-info" class="mono"></span>
+    </div>
+    <p id="login-hint" hidden><a href="auth.html">Войдите или зарегистрируйтесь</a>, чтобы отправить обращение.</p>
+
+    <form id="new-ticket" hidden>
+      <h2>Новое обращение</h2>
+      <label>Тема<input id="t-subject" required maxlength="120"></label>
+      <label>Категория
+        <select id="t-category">
+          <option value="key">Ключ / Discord</option>
+          <option value="bug">Ошибка в работе</option>
+          <option value="install">Установка / запуск</option>
+          <option value="other">Другое</option>
+        </select>
+      </label>
+      <label>Сообщение<textarea id="t-body" rows="4" required maxlength="2000"></textarea></label>
+      <button class="btn btn-main" type="submit">Отправить</button>
+    </form>
+
+    <section id="my-tickets" hidden>
+      <h2>Мои обращения</h2>
+      <div id="tickets-list"></div>
+    </section>
+
+    <p style="margin-top:20px">
+      <a id="admin-link" href="admin.html" hidden>Админ-панель</a> ·
+      <a href="index.html">На главную</a> ·
+      <a href="#" id="btn-logout">Выйти</a>
+    </p>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase.js" defer></script>
+  <script defer>
+    const $ = (id) => document.getElementById(id);
+
+    function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+    async function loadTickets() {
+      const { data: tickets } = await sb.from('tickets')
+        .select('*').order('created_at', { ascending: false });
+      if (!tickets || !tickets.length) { $('tickets-list').innerHTML = '<p>Обращений пока нет.</p>'; return; }
+      $('tickets-list').innerHTML = tickets.map(t => `
+        <div class="ticket">
+          <b>${esc(t.subject)}</b> <span class="status">[${t.status === 'open' ? 'открыт' : t.status === 'answered' ? 'есть ответ' : 'закрыт'}]</span>
+          <div class="mono" style="font-size:.8em;opacity:.7">${new Date(t.created_at).toLocaleString()}</div>
+        </div>`).join('');
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const u = await currentUser();
+      if (!u) { $('login-hint').hidden = false; $('btn-logout').hidden = true; return; }
+
+      $('user-info').textContent = u.email;
+      $('new-ticket').hidden = false;
+      $('my-tickets').hidden = false;
+      loadTickets();
+
+      const { data: prof } = await sb.from('profiles').select('role').eq('id', u.id).single();
+      if (prof && prof.role === 'admin') $('admin-link').hidden = false;
+
+      $('new-ticket').onsubmit = async (e) => {
+        e.preventDefault();
+        const { data: t, error } = await sb.from('tickets').insert({
+          subject: $('t-subject').value.trim(),
+          category: $('t-category').value,
+          user_id: u.id
+        }).select().single();
+        if (error) return alert('Ошибка: ' + error.message);
+        await sb.from('ticket_messages').insert({
+          ticket_id: t.id, author_id: u.id, body: $('t-body').value.trim()
+        });
+        $('t-subject').value = ''; $('t-body').value = '';
+        loadTickets();
+        alert('Обращение отправлено! Ответ появится здесь.');
+      };
+
+      $('btn-logout').onclick = (e) => { e.preventDefault(); logout(); };
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход — IMP</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="section" style="max-width:420px;margin:0 auto">
+    <h1 id="form-title">Вход</h1>
+
+    <label style="display:block;margin:12px 0 4px">Email
+      <input id="email" type="email" required style="width:100%;padding:10px;border-radius:8px">
+    </label>
+    <label style="display:block;margin:12px 0 4px">Пароль
+      <input id="password" type="password" required minlength="6" style="width:100%;padding:10px;border-radius:8px">
+    </label>
+
+    <button id="btn-login" class="btn btn-main" style="margin-top:12px">Войти</button>
+    <button id="btn-signup" class="btn btn-ghost" style="margin-top:12px">Регистрация</button>
+
+    <p id="msg" style="margin-top:14px"></p>
+    <p style="margin-top:14px"><a href="support.html">Техподдержка</a> · <a href="index.html">На главную</a></p>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase.js" defer></script>
+  <script defer>
+    const $ = (id) => document.getElementById(id);
+    const msg = (t) => $('msg').textContent = t;
+
+    $('btn-login').onclick = async () => {
+      msg('Вхожу…');
+      const { error } = await sb.auth.signInWithPassword({
+        email: $('email').value.trim(), password: $('password').value
+      });
+      if (error) return msg('Ошибка: ' + error.message);
+      location.href = 'support.html';
+    };
+
+    $('btn-signup').onclick = async () => {
+      msg('Регистрирую…');
+      const { error } = await sb.auth.signUp({
+        email: $('email').value.trim(), password: $('password').value
+      });
+      if (error) return msg('Ошибка: ' + error.message);
+      msg('Готово! Вы зарегистрированы и можете войти.');
+    };
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const u = await currentUser();
+      if (u) location.href = 'support.html';
+    });
+  </script>
+</body>
+</html>
