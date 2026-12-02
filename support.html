@@ -49,71 +49,79 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase.js" defer></script>
-  <script defer>
-    const $ = (id) => document.getElementById(id);
+<script defer>
+  const $ = (id) => document.getElementById(id);
 
-    function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+  function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
 
-    async function loadTickets() {
-      const { data: tickets } = await sb.from('tickets')
-        .select('*').order('created_at', { ascending: false });
-      if (!tickets || !tickets.length) { $('tickets-list').innerHTML = '<p>Обращений пока нет.</p>'; return; }
-      $('tickets-list').innerHTML = tickets.map(t => `
-        <div class="ticket">
-          <b>${esc(t.subject)}</b> <span class="status">[${t.status === 'open' ? 'открыт' : t.status === 'answered' ? 'есть ответ' : 'закрыт'}]</span>
-          <div class="mono" style="font-size:.8em;opacity:.7">${new Date(t.created_at).toLocaleString()}</div>
-        </div>`).join('');
+  async function loadTickets() {
+    const { data: tickets, error } = await sb.from('tickets')
+      .select('*')
+      .order('created_at', { ascending: false });
+      
+    if (error) { 
+      $('tickets-list').innerHTML = '<p>Ошибка загрузки: ' + error.message + '</p>'; 
+      return; 
     }
+    if (!tickets || !tickets.length) { $('tickets-list').innerHTML = '<p>Обращений пока нет.</p>'; return; }
+    $('tickets-list').innerHTML = tickets.map(t => `
+      <div class="ticket">
+        <b>${esc(t.subject)}</b> <span class="status">[${t.status === 'open' ? 'открыт' : t.status === 'answered' ? 'есть ответ' : 'закрыт'}]</span>
+        <div class="mono" style="font-size:.8em;opacity:.7">${new Date(t.created_at).toLocaleString()}</div>
+      </div>`).join('');
+  }
 
-    window.addEventListener('DOMContentLoaded', async () => {
-      const u = await currentUser();
-      if (!u) { $('login-hint').hidden = false; $('btn-logout').hidden = true; return; }
+  window.addEventListener('DOMContentLoaded', async () => {
+    const u = await currentUser();
+    if (!u) { $('login-hint').hidden = false; $('btn-logout').hidden = true; return; }
 
-      $('user-info').textContent = u.email;
-      $('new-ticket').hidden = false;
-      $('my-tickets').hidden = false;
-      loadTickets();
+    $('user-info').textContent = u.email;
+    $('new-ticket').hidden = false;
+    $('my-tickets').hidden = false;
+    loadTickets();
 
+    // Проверка на админа (обернута в try/catch, чтобы не ломать страницу)
+    try {
       const { data: prof } = await sb.from('profiles').select('role').eq('id', u.id).single();
       if (prof && prof.role === 'admin') $('admin-link').hidden = false;
+    } catch(e) { console.log('Профиль не найден'); }
 
-      // Исправленная отправка: сначала тикет -> потом сообщение
-      $('new-ticket').onsubmit = async (e) => {
-        e.preventDefault();
+    $('new-ticket').onsubmit = async (e) => {
+      e.preventDefault();
 
-        // Шаг 1: Создаём тикет
-        const { data: ticket, error: errTicket } = await sb
-          .from('tickets')
-          .insert({
-            subject: $('t-subject').value.trim(),
-            category: $('t-category').value,
-            user_id: u.id
-          })
-          .select()
-          .single();
+      // Генерируем ID сами на клиенте, чтобы не просить Supabase вернуть данные
+      const ticketId = crypto.randomUUID();
 
-        if (errTicket) return alert('Ошибка создания тикета: ' + errTicket.message);
+      const { error: errTicket } = await sb
+        .from('tickets')
+        .insert({
+          id: ticketId,
+          subject: $('t-subject').value.trim(),
+          category: $('t-category').value,
+          user_id: u.id
+        });
 
-        // Шаг 2: Отправляем первое сообщение
-        const { error: errMsg } = await sb
-          .from('ticket_messages')
-          .insert({
-            ticket_id: ticket.id,
-            author_id: u.id,
-            body: $('t-body').value.trim(),
-            is_admin: false
-          });
+      if (errTicket) return alert('Ошибка создания тикета: ' + errTicket.message);
 
-        if (errMsg) return alert('Ошибка отправки сообщения: ' + errMsg.message);
+      const { error: errMsg } = await sb
+        .from('ticket_messages')
+        .insert({
+          ticket_id: ticketId,
+          author_id: u.id,
+          body: $('t-body').value.trim(),
+          is_admin: false
+        });
 
-        $('t-subject').value = '';
-        $('t-body').value = '';
-        loadTickets();
-        alert('Обращение отправлено!');
-      };
+      if (errMsg) return alert('Ошибка отправки сообщения: ' + errMsg.message);
 
-      $('btn-logout').onclick = (e) => { e.preventDefault(); logout(); };
-    });
-  </script>
+      $('t-subject').value = '';
+      $('t-body').value = '';
+      loadTickets();
+      alert('Обращение отправлено!');
+    };
+
+    $('btn-logout').onclick = (e) => { e.preventDefault(); logout(); };
+  });
+</script>
 </body>
 </html>
