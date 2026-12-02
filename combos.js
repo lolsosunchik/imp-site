@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var STATIC = '/combos-data.json';
+  var STATIC = '../combos-data.json';
   var root = document.documentElement;
   var lang = root.lang === 'en' ? 'en' : 'ru';
 
